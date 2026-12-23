@@ -197,6 +197,7 @@
   .tag { font-size:11px; color:#fff; border-radius:4px; padding:1px 7px; white-space:nowrap; }
   .dg .wide { grid-column:1 / -1; }
   .none { color:var(--muted); font-size:13px; padding:8px 4px; }
+.atab { width:100%; border-collapse:collapse; } .atab th, .atab td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line, #e2e8f0); }
 </style>
 </head>
 <body>
@@ -239,7 +240,7 @@
 </aside>
 
 <div id="overlay"><div class="modal">
-  <div class="tabs"><button data-t="stages" class="on">Stages</button><button data-t="fields">Fields</button><button data-t="users">Users &amp; keys</button><button data-t="marks">Markers</button><span class="spacer"></span><button id="mClose">Close</button></div>
+  <div class="tabs"><button data-t="stages" class="on">Stages</button><button data-t="fields">Fields</button><button data-t="users">Users &amp; keys</button><button data-t="marks">Markers</button><button data-t="arch">Archived</button><span class="spacer"></span><button id="mClose">Close</button></div>
   <div class="mbody" id="mBody"></div>
 </div></div>
 <div id="bulk"></div>
@@ -808,7 +809,7 @@ function renderBulk() {
   };
   $('bArch').onclick = function () {
     var list = selected();
-    if (!confirm('Archive ' + many(list.length, D()) + '? They leave the board but stay in the sheet. You can undo this.')) return;
+    if (!confirm('Archive ' + many(list.length, D()) + '? They leave the board. An admin can restore or delete them in Settings > Archived.')) return;
     archive(list);
   };
   $('bClear').onclick = function () { S.sel = {}; render(); };
@@ -1319,7 +1320,7 @@ function openSettings() { M.stages = JSON.parse(JSON.stringify(S.stages)).map(fu
 function showTab(t) {
   M.tab = t;
   document.querySelectorAll('.tabs button[data-t]').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
-  if (t === 'stages') renderStages(); else if (t === 'fields') renderFields(); else if (t === 'marks') renderMarks(); else { $('mBody').innerHTML = 'Loading...'; call('boardListUsers').then(function (u) { M.users = u; renderUsers(); }); }
+  if (t === 'stages') renderStages(); else if (t === 'fields') renderFields(); else if (t === 'marks') renderMarks(); else if (t === 'arch') openArchived(); else { $('mBody').innerHTML = 'Loading...'; call('boardListUsers').then(function (u) { M.users = u; renderUsers(); }); }
 }
 function renderStages() {
   $('mBody').innerHTML = '<p class="muted">The order here is the order of the board columns. Renaming a stage moves its leads along. A stage that still has leads cannot be removed.</p>' +
@@ -1378,6 +1379,40 @@ function renderUsers() {
     call('boardCreateToken', b.dataset.tok).then(function (tok) { call('boardListUsers').then(function (u) { M.users = u; renderUsers(); $('tokOut').innerHTML = '<div class="tokenbox">' + esc(tok) + '</div><p class="muted">Send this privately to ' + esc(b.dataset.tok) + '. It will not be shown again.</p>'; }); });
   }; });
   $('mBody').querySelectorAll('[data-rev]').forEach(function (b) { b.onclick = function () { if (confirm('Revoke the access key for ' + b.dataset.rev + '? Their board and agent stop working.')) call('boardRevokeToken', b.dataset.rev).then(function (u) { M.users = u; renderUsers(); toast('Key revoked'); }); }; });
+}
+
+/** Archived leads and tasks: put them back, or delete them for good. Waits for changes that are still being saved. */
+function openArchived(tries) {
+  if (!tries) $('mBody').innerHTML = 'Loading...';
+  if (OUT.length && (tries || 0) < 20) { setTimeout(function () { if (M.tab === 'arch') openArchived((tries || 0) + 1); }, 300); return; }
+  call('boardArchived').then(function (r) { M.arch = r.leads.concat(r.tasks); if (M.tab === 'arch') renderArchived(); }, function () { if (M.tab === 'arch') $('mBody').innerHTML = '<div class="none">Could not load. Open this page again.</div>'; });
+}
+function renderArchived() {
+  var list = M.arch;
+  $('mBody').innerHTML = '<p class="muted">Archived leads and tasks are off the board and out of the dashboards. Restore puts them back where they were. Deleting is permanent: it also removes their history, and tasks linked to a deleted lead lose that link.</p>' +
+    (list.length ? '<table class="atab"><thead><tr><th><input type="checkbox" id="aAll" aria-label="Select all"></th><th>Name</th><th>Type</th><th>Stage or status</th><th>Archived</th><th></th></tr></thead><tbody>' + list.map(function (l) {
+      return '<tr><td><input type="checkbox" data-pick="' + esc(l.id) + '" aria-label="Select"></td><td>' + esc(nameOf(l)) + '</td><td>' + (isT(l.id) ? 'Task' : 'Lead') + '</td><td>' + esc(isT(l.id) ? l.status : l.stage) + '</td><td>' + esc(fmtTs(l.updated_at)) + '</td><td><button data-back="' + esc(l.id) + '">Restore</button></td></tr>';
+    }).join('') + '</tbody></table><div class="srow"><span class="spacer"></span><button class="danger" id="aDel" disabled>Delete permanently</button></div>' : '<div class="none">Nothing is archived.</div>');
+  if (!list.length) return;
+  var boxes = Array.prototype.slice.call($('mBody').querySelectorAll('[data-pick]')), picked = function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.dataset.pick; }); };
+  var sync = function () { var n = picked().length; $('aDel').disabled = !n; $('aDel').textContent = 'Delete permanently' + (n ? ' (' + n + ')' : ''); $('aAll').checked = n === boxes.length; };
+  boxes.forEach(function (b) { b.onchange = sync; });
+  $('aAll').onchange = function () { var on = this.checked; boxes.forEach(function (b) { b.checked = on; }); sync(); };
+  $('mBody').querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () {
+    var l = list.filter(function (x) { return x.id === b.dataset.back; })[0]; M.arch = list.filter(function (x) { return x !== l; });
+    remember([{ kind: 'archive', id: l.id }], 'Restored ' + nameOf(l)); push([{ kind: 'restore', id: l.id, lead: Object.assign({}, l, { archived: '' }) }]); renderArchived(); toast('Restored ' + nameOf(l));
+  }; });
+  $('aDel').onclick = function () {
+    var ids = picked(), names = list.filter(function (l) { return ids.indexOf(l.id) >= 0; }).map(nameOf);
+    if (ids.length > 100) { toast('Choose at most 100 at a time.'); return; }
+    if (!confirm('Delete ' + (ids.length === 1 ? names[0] : ids.length + ' items') + ' and the history for good? This cannot be undone.' + (ids.length > 1 ? '\n\n' + names.slice(0, 10).join('\n') + (names.length > 10 ? '\n... and ' + (names.length - 10) + ' more' : '') : ''))) return;
+    $('aDel').disabled = true; $('aDel').textContent = 'Deleting...';
+    call('boardDelete', ids).then(function () {
+      M.arch = M.arch.filter(function (l) { return ids.indexOf(l.id) < 0; });
+      UNDO = UNDO.filter(function (u) { return !u.ops.some(function (o) { return ids.indexOf(o.id) >= 0; }); }); // nothing left to bring back
+      if (M.tab === 'arch') renderArchived(); toast(ids.length === 1 ? 'Deleted' : ids.length + ' deleted'); load();
+    }, function () { if (M.tab === 'arch') sync(); });
+  };
 }
 
 /* ---------------- wiring ---------------- */
