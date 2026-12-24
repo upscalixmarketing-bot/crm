@@ -1404,31 +1404,40 @@ function webHtml(d, v) {
     panel('Pages in Google', tbl(['Page', 'Clicks', 'Shown', 'Position'], d.pages[n].map(function (r) { return [short(r[0]), nf(r[1]), nf(r[2]), r[3].toFixed(1)]; }), 'None in this period.')) + '</div>' +
     '<p class="muted" style="font-size:12px">Forms sent leaves out job pages, preview pages and the staging site. Stayed means longer than 10 seconds, two pages or a form. Position 1 is the top of Google.</p>';
 }
-/** Only YouTube is read automatically. The others are listed so the team sees what is still missing. */
-var SOC = [['youtube', 'YouTube', 'https://www.youtube.com/@upscalix'], ['instagram', 'Instagram', 'https://www.instagram.com/upscalix_official'], ['facebook', 'Facebook', 'https://www.facebook.com/upscalixofficial'], ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/upscalix-com-au']];
+/** Key, name, page, address of one post. Channels without numbers are listed so the team sees what is still missing. */
+var SOC = [['youtube', 'YouTube', 'https://www.youtube.com/@upscalix', 'https://www.youtube.com/watch?v='], ['instagram', 'Instagram', 'https://www.instagram.com/upscalix_official'], ['facebook', 'Facebook', 'https://www.facebook.com/upscalixofficial'], ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/upscalix-com-au']];
 var SOC_SRC = ['Social', 'LinkedIn'];
 function socialHtml(d, v) {
-  var f = P.os || {}, n = { 28: 28, 90: 90, 365: 365 }[f.per] || 28, by = ['new', 'views', 'likes'].indexOf(f.by) >= 0 ? f.by : 'new', from = dayAdd(d.end, 1 - n), y = d.channels.youtube;
-  var link = function (u, t) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>'; };
-  var H = d.history.filter(function (r) { return r[1] === 'youtube'; });
-  // Compared with the last reading before the period; while we have not measured that long, with the first one.
-  var old = H.filter(function (r) { return r[0] < from; }).pop() || H[0], days = old ? Math.round((Date.parse(d.end) - Date.parse(old[0])) / 864e5) : 0;
-  var diff = function (now, i) { return !days || now == null || old[i] == null ? 'Growth shows from the second day' : (now >= old[i] ? '+' : '−') + nf(Math.abs(now - old[i])) + ' since ' + dm(old[0]); };
-  var wk = {}, seen; H.forEach(function (r) { wk[monday(r[0])] = r; });
-  var ws = Object.keys(wk).sort(), subs = ws.slice(-12).map(function (w) { return [dm(w), wk[w][2] || 0]; }), gain = [];
-  ws.forEach(function (w) { if (seen) gain.push([dm(w), Math.max(0, wk[w][3] - seen[3])]); seen = wk[w]; });
-  var len = function (s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
-  var V = y.items.slice().sort(by === 'new' ? function (a, b) { return a[2] < b[2] ? 1 : -1; } : function (a, b) { var i = by === 'views' ? 4 : 5; return b[i] - a[i] || b[4] - a[4]; });
-  var made = y.items.filter(function (x) { return x[2] >= from; }), last = y.items.map(function (x) { return x[2]; }).sort().pop();
-  var crm = S.leads.filter(function (l) { return SOC_SRC.indexOf(l.source) >= 0 && String(l.created_at).slice(0, 10) >= from; });
-  var wait = '<div class="none">Not enough days measured yet. The first week-to-week number comes after the next Monday.</div>';
-  return '<div class="dbar"><h2>Social media</h2><span class="muted" style="font-size:12px">From YouTube, read ' + esc(fmtTs(v.split('#')[0])) + ' WIB</span>' + pick('oPer', 'Period', [['28', 'Last 28 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']], String(n)) + '</div>' +
-    '<div class="kp">' + tile('YouTube subscribers', y.followers == null ? '–' : nf(y.followers), y.followers == null ? 'Hidden by the channel' : diff(y.followers, 2)) + tile('YouTube views, all time', nf(y.views), diff(y.views, 3)) +
-    tile('Videos published', nf(made.length), 'In this period. ' + (last ? 'Latest: ' + dm(last) + ' ' + last.slice(0, 4) : 'None yet')) + tile('Leads in the CRM', nf(crm.length), 'Source ' + SOC_SRC.join(' or ') + ', in this period') + '</div>' +
-    '<div class="dg">' + panel('Subscribers, end of each week', subs.length ? vbars(subs, 'subscribers') : wait) + panel('New views per week', gain.length ? vbars(gain.slice(-12), 'views') : wait) +
-    panel('Channels', '<table class="dt"><thead><tr><th>Channel</th><th>Followers</th><th>Posts</th><th>Views</th><th>Numbers</th></tr></thead><tbody>' + SOC.map(function (c) { var x = d.channels[c[0]]; return '<tr><td>' + link(c[2], c[1]) + '</td><td>' + (x && x.followers != null ? nf(x.followers) : '–') + '</td><td>' + (x ? nf(x.posts) : '–') + '</td><td>' + (x ? nf(x.views) : '–') + '</td><td>' + (x ? 'Automatic' : '<span class="muted">Not connected yet</span>') + '</td></tr>'; }).join('') + '</tbody></table>', true) +
-    panel('YouTube videos, numbers since publishing', V.length ? '<table class="dt cut"><thead><tr><th>Video</th><th>Published</th><th>Length</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>' + V.map(function (x) { return '<tr><td title="' + esc(x[1]) + '">' + link('https://www.youtube.com/watch?v=' + encodeURIComponent(x[0]), x[1]) + '</td><td>' + dm(x[2]) + ' ' + x[2].slice(0, 4) + '</td><td>' + len(x[3]) + '</td><td>' + nf(x[4]) + '</td><td>' + nf(x[5]) + '</td><td>' + nf(x[6]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="none">No public videos.</div>', true, pick('oBy', 'Sort by', [['new', 'Newest first'], ['views', 'Most views'], ['likes', 'Most likes']], by)) + '</div>' +
-    '<p class="muted" style="font-size:12px">Public numbers only. Watch time and where viewers come from need permission from the owner of the YouTube channel.</p>';
+  var f = P.os || {}, n = { 28: 28, 90: 90, 365: 365 }[f.per] || 28, by = ['new', 'views', 'likes'].indexOf(f.by) >= 0 ? f.by : 'new', from = dayAdd(d.end, 1 - n);
+  var ch = SOC.filter(function (c) { return c[0] === f.co; })[0], on = SOC.filter(function (c) { return d.channels[c[0]] && (!ch || c === ch); }), yt = on.length === 1 && on[0][0] === 'youtube';
+  var link = function (u, t) { return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t); };
+  var sum = function (k) { return on.reduce(function (t, c) { return t + (d.channels[c[0]][k] || 0); }, 0); };
+  // Per channel: growth against the last reading before the period (or the first one we have), and totals per week.
+  var since = '', grow = { followers: 0, views: 0 }, subs = {}, gain = {};
+  on.forEach(function (c) {
+    var H = d.history.filter(function (r) { return r[1] === c[0]; }), old = H.filter(function (r) { return r[0] < from; }).pop() || H[0], x = d.channels[c[0]], wk = {}, seen;
+    if (old && old[0] < d.end) { if (!since || old[0] < since) since = old[0]; if (x.followers != null && old[2] != null) grow.followers += x.followers - old[2]; grow.views += x.views - old[3]; }
+    H.forEach(function (r) { wk[monday(r[0])] = r; });
+    Object.keys(wk).sort().forEach(function (w) { subs[w] = (subs[w] || 0) + (wk[w][2] || 0); if (seen) gain[w] = (gain[w] || 0) + Math.max(0, wk[w][3] - seen[3]); seen = wk[w]; });
+  });
+  var diff = function (k) { return since ? (grow[k] >= 0 ? '+' : '−') + nf(Math.abs(grow[k])) + ' since ' + dm(since) : 'Growth shows from the second day'; };
+  var weeks = function (o, what) { var r = Object.keys(o).sort().slice(-12).map(function (w) { return [dm(w), o[w]]; }); return r.length ? vbars(r, what) : '<div class="none">Not enough days measured yet. The first week-to-week number comes after the next Monday.</div>'; };
+  var len = function (s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return !s ? '–' : h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+  var V = []; on.forEach(function (c) { d.channels[c[0]].items.forEach(function (x) { V.push({ c: c, x: x }); }); });
+  var made = V.filter(function (p) { return p.x[2] >= from; }), last = V.map(function (p) { return p.x[2]; }).sort().pop(), at = { views: 4, likes: 5 }[by];
+  V.sort(function (a, b) { return at ? b.x[at] - a.x[at] || b.x[4] - a.x[4] : a.x[2] < b.x[2] ? 1 : a.x[2] > b.x[2] ? -1 : 0; });
+  // LinkedIn is a source of its own; the other channels share "Social", so there the channel has to be named in Source detail.
+  var crm = S.leads.filter(function (l) { return String(l.created_at).slice(0, 10) >= from && (!ch ? SOC_SRC.indexOf(l.source) >= 0 : ch[0] === 'linkedin' ? l.source === 'LinkedIn' : l.source === 'Social' && String(l.source_detail || '').toLowerCase().indexOf(ch[0]) >= 0); });
+  var leads = tile('Leads in the CRM', nf(crm.length), !ch ? 'Source ' + SOC_SRC.join(' or ') + ', in this period' : ch[0] === 'linkedin' ? 'Source LinkedIn, in this period' : 'Source Social with ' + ch[1] + ' in Source detail');
+  var shown = SOC.filter(function (c) { return !ch || c === ch; });
+  var top = '<div class="dbar"><h2>Social media</h2><span class="muted" style="font-size:12px">Read ' + esc(fmtTs(v.split('#')[0])) + ' WIB</span>' + pick('oCo', 'Channel', [['', 'All channels']].concat(SOC.map(function (c) { return [c[0], c[1] + (d.channels[c[0]] ? '' : ' (not connected)')]; })), ch ? ch[0] : '') + pick('oPer', 'Period', [['28', 'Last 28 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']], String(n)) + '</div>';
+  if (!on.length) return top + '<div class="kp">' + leads + '</div>' + panel(esc(ch[1]), '<div class="none">' + esc(ch[1]) + ' is not connected yet, so there are no numbers to show. ' + link(ch[2], 'Open the ' + ch[1] + ' page') + '</div>');
+  return top + '<div class="kp">' + tile(yt ? 'Subscribers' : 'Followers', nf(sum('followers')), diff('followers')) + tile('Views, all time', nf(sum('views')), diff('views')) +
+    tile(yt ? 'Videos published' : 'Posts published', nf(made.length), 'In this period. ' + (last ? 'Latest: ' + dm(last) + ' ' + last.slice(0, 4) : 'None yet')) + leads + '</div>' +
+    '<div class="dg">' + panel((yt ? 'Subscribers' : 'Followers') + ', end of each week', weeks(subs, 'followers')) + panel('New views per week', weeks(gain, 'views')) +
+    (ch ? '' : panel('Channels', '<table class="dt"><thead><tr><th>Channel</th><th>Followers</th><th>Posts</th><th>Views</th><th>Numbers</th></tr></thead><tbody>' + shown.map(function (c) { var x = d.channels[c[0]]; return '<tr><td>' + link(c[2], c[1]) + '</td><td>' + (x && x.followers != null ? nf(x.followers) : '–') + '</td><td>' + (x ? nf(x.posts) : '–') + '</td><td>' + (x ? nf(x.views) : '–') + '</td><td>' + (x ? 'Automatic' : '<span class="muted">Not connected yet</span>') + '</td></tr>'; }).join('') + '</tbody></table>', true)) +
+    panel(yt ? 'Videos, numbers since publishing' : 'Posts, numbers since publishing', V.length ? '<table class="dt cut"><thead><tr><th>Title</th>' + (ch ? '' : '<th>Channel</th>') + '<th>Published</th><th>Length</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>' + V.map(function (p) { var x = p.x; return '<tr><td title="' + esc(x[1]) + '">' + link(p.c[3] && p.c[3] + encodeURIComponent(x[0]), x[1]) + '</td>' + (ch ? '' : '<td>' + p.c[1] + '</td>') + '<td>' + dm(x[2]) + ' ' + x[2].slice(0, 4) + '</td><td>' + len(x[3]) + '</td><td>' + nf(x[4]) + '</td><td>' + nf(x[5]) + '</td><td>' + nf(x[6]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="none">No public posts.</div>', true, pick('oBy', 'Sort by', [['new', 'Newest first'], ['views', 'Most views'], ['likes', 'Most likes']], by)) + '</div>' +
+    '<p class="muted" style="font-size:12px">' + (ch ? '' : 'All channels adds up the connected channels only. ') + 'YouTube shows public numbers. Watch time and where viewers come from need permission from the owner of the channel.</p>';
 }
 $('out').addEventListener('change', function (e) {
   var k = { oPer: 'per', oCo: 'co', oBy: 'by', oSg: 'sg' }[e.target.id], w = { email: 'oe', calls: 'oc', web: 'ow', social: 'os' }[S.page], id = e.target.id; if (!k) return;
