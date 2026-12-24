@@ -142,6 +142,12 @@
   #clash { margin:10px 16px 0; }
   #clash .c { background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:8px 12px; margin-bottom:6px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .menu { position:fixed; z-index:40; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.15); padding:10px; min-width:260px; max-height:70vh; overflow:auto; }
+  .menu.fm { width:min(620px, calc(100vw - 16px)); }
+  .fr { padding:8px 0; border-bottom:1px solid var(--line); } .fr .fl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .fr .fj { width:62px; flex:none; color:var(--muted); } .fr select.fj { color:var(--text); } .fr .fk { flex:1 1 130px; min-width:0; } .fr .fo { flex:1 1 120px; min-width:0; } .fr .fv { flex:1 1 130px; min-width:0; }
+  .fc { display:flex; flex-wrap:wrap; gap:5px; margin:7px 0 0 68px; } .fc button { padding:3px 10px; font-size:12px; border-radius:12px; } .fc button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  @media (max-width:640px) { .fr .fk, .fr .fo { flex-basis:80px; } .fr .fv { order:2; flex-basis:100%; } .fc { margin-left:0; } }
+  .ff { display:flex; gap:6px; margin-top:10px; } #btnRules.on { background:#dbeafe; border-color:var(--accent); color:#1d4ed8; }
   .menu .mr { display:flex; align-items:center; gap:6px; padding:3px 0; }
   .menu .mr label { flex:1; cursor:pointer; }
   .menu .mr button { padding:1px 7px; }
@@ -220,6 +226,7 @@
   <input id="q" placeholder="Search..." aria-label="Search">
   <select id="fOwner"><option value="">All owners</option></select>
   <select id="fDue" aria-label="Follow-up"></select>
+  <button id="btnRules">Filter</button>
   <button id="btnViews">Saved filters</button>
   <button id="btnCols" style="display:none">Columns</button>
   <span class="spacer"></span>
@@ -259,7 +266,7 @@
 
 <script>
 var KEY_STORE = 'upx-crm-key';
-var S = { key: (function () { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } })(), stages:[], fields:[], users:[], leads:[], proposals:{}, me:null, page:'crm', view:'board', tasks:[], sel:{}, cell:null, sort:{key:'created_at', dir:-1}, current:null, activityTypes:[] };
+var S = { key: (function () { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } })(), stages:[], fields:[], users:[], leads:[], proposals:{}, me:null, page:'crm', view:'board', rules:{ any:false, list:[] }, tasks:[], sel:{}, cell:null, sort:{key:'created_at', dir:-1}, current:null, activityTypes:[] };
 var $ = function (id) { return document.getElementById(id); };
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -554,8 +561,99 @@ function filtered() {
     if (owner && l.owner !== owner) return false;
     if (due && !marks(l)[due]) return false;
     if (S.only && (S.only.k === '_kind' ? kindOf(l) : val(l[S.only.k])) !== S.only.v) return false;
+    if (!rulesFit(l)) return false;
     if (q && (JSON.stringify(l) + (l.lead_id ? nameOf(byId(l.lead_id)) : '')).toLowerCase().indexOf(q) < 0) return false;
     return true;
+  });
+}
+
+/* ---------------- custom filter: rules of column, condition and value ---------------- */
+var OPS = {
+  choice: [['is', 'is any of'], ['not', 'is not'], ['empty', 'is empty'], ['filled', 'is not empty']],
+  text: [['has', 'contains'], ['hasnot', 'does not contain'], ['is', 'is exactly'], ['empty', 'is empty'], ['filled', 'is not empty']],
+  number: [['min', 'is at least'], ['max', 'is at most'], ['is', 'is exactly'], ['empty', 'is empty'], ['filled', 'is not empty']],
+  date: [['on', 'is on'], ['before', 'is before'], ['after', 'is after'], ['last', 'in the last ... days'], ['next', 'in the next ... days'], ['empty', 'is empty'], ['filled', 'is not empty']]
+};
+var STAMPS = { created_at: 'Created', updated_at: 'Last change', stage_since: 'In this stage since' };
+function ruleField(k) { var f = fdef(k); return STAMPS[k] ? { key: k, label: STAMPS[k], type: 'date' } : f; }
+function ruleKind(f) { return ['stage', 'dropdown', 'person'].indexOf(f.type) >= 0 ? 'choice' : f.type === 'date' || f.type === 'number' ? f.type : 'text'; }
+function ruleCols() { var ks = [D().tk].concat(allCols()); (S.page === 'tasks' ? ['created_at'] : ['created_at', 'stage_since']).forEach(function (k) { if (ks.indexOf(k) < 0 && D().fields().some(function (f) { return f.key === k; })) ks.push(k); }); return ks; }
+/** [value, label] for a column with fixed choices; values still in use but no longer offered are included. */
+function ruleChoices(f) {
+  if (f.type === 'person') return S.users.map(function (u) { return [u.email, u.name]; });
+  var o = f.type === 'stage' ? D().groups().map(function (g) { return g.name; }) : (f.options || []).slice();
+  D().items().forEach(function (l) { var v = val(l[f.key]); if (v && o.indexOf(v) < 0) o.push(v); });
+  return o.map(function (x) { return [x, x]; });
+}
+function ruleBare(r) { return r.op === 'empty' || r.op === 'filled'; }
+/** A rule without a value yet does nothing. */
+function ruleReady(r) { return ruleBare(r) || (Array.isArray(r.v) ? r.v.length > 0 : String(r.v == null ? '' : r.v).trim() !== ''); }
+function localDay(v) { if (!v || /^\d{4}-\d{2}-\d{2}$/.test(v)) return v || ''; var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('sv-SE'); }
+function ruleFits(r, l) {
+  var f = ruleField(r.k), kind = ruleKind(f), v = val(l[r.k]).trim(), w = r.v;
+  if (f.type === 'lead' && v) v = nameOf(byId(v)) || 'Archived lead';
+  if (r.op === 'empty') return !v;
+  if (r.op === 'filled') return !!v;
+  if (kind === 'choice') return (w.indexOf(v) >= 0) === (r.op === 'is');
+  if (kind === 'number') { var n = Number(v); w = Number(w); return v !== '' && !isNaN(n) && (r.op === 'min' ? n >= w : r.op === 'max' ? n <= w : n === w); }
+  if (kind === 'date') {
+    v = localDay(v); if (!v) return false;
+    if (r.op === 'last') return v <= today() && v > addDays(-Number(w));
+    if (r.op === 'next') return v >= today() && v < addDays(Number(w));
+    return r.op === 'on' ? v === w : r.op === 'before' ? v < w : v > w;
+  }
+  v = v.toLowerCase(); w = String(w).trim().toLowerCase();
+  return r.op === 'is' ? v === w : (v.indexOf(w) >= 0) === (r.op === 'has');
+}
+function rulesFit(l) {
+  var a = S.rules.list.filter(ruleReady); if (!a.length) return true;
+  var fit = function (r) { return ruleFits(r, l); };
+  return S.rules.any ? a.some(fit) : a.every(fit);
+}
+function ruleText(r) {
+  var f = ruleField(r.k), kind = ruleKind(f), op = (OPS[kind].filter(function (o) { return o[0] === r.op; })[0] || ['', ''])[1];
+  if (ruleBare(r)) return f.label + ' ' + op;
+  if (r.op === 'last' || r.op === 'next') return f.label + ' ' + op.replace('...', r.v);
+  var names = kind === 'choice' ? ruleChoices(f).filter(function (c) { return r.v.indexOf(c[0]) >= 0; }).map(function (c) { return c[1]; }) : [String(r.v)];
+  return f.label + ' ' + (r.op === 'is' && names.length === 1 ? 'is' : op) + ' ' + names.join(', ');
+}
+function newRule(k) { var kind = ruleKind(ruleField(k)); return { k: k, op: OPS[kind][0][0], v: kind === 'choice' ? [] : '' }; }
+function clearRules() { S.rules = { any: false, list: [] }; }
+function rulesMenu() {
+  if (!S.rules.list.length) S.rules.list.push(newRule(D().gk));
+  var m = menu($('btnRules'), ''); m.classList.add('fm');
+  m.style.left = Math.max(8, Math.min($('btnRules').getBoundingClientRect().left, innerWidth - m.offsetWidth - 8)) + 'px';
+  var sel = function (cls, label, i, opts, cur) { return '<select class="' + cls + '" data-i="' + i + '" aria-label="' + label + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+  var paint = function () {
+    var cols = ruleCols().map(function (k) { return [k, ruleField(k).label]; });
+    m.innerHTML = '<b>Filter</b><div class="muted" style="font-size:12px">Shows only the ' + D().one + 's that fit. Save it under Saved filters to use it again.</div>' + S.rules.list.map(function (r, i) {
+      var f = ruleField(r.k), kind = ruleKind(f), days = r.op === 'last' || r.op === 'next';
+      return '<div class="fr"><div class="fl">' + (i === 0 ? '<span class="fj">Where</span>' : i === 1 ? sel('fj', 'And or or', i, [['and', 'And'], ['or', 'Or']], S.rules.any ? 'or' : 'and') : '<span class="fj">' + (S.rules.any ? 'Or' : 'And') + '</span>') +
+        sel('fk', 'Column', i, cols, r.k) + sel('fo', 'Condition', i, OPS[kind], r.op) +
+        (ruleBare(r) || kind === 'choice' ? '' : '<input class="fv" data-i="' + i + '" aria-label="Value" type="' + (days || kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text') + '"' + (days ? ' min="1" placeholder="Days"' : ' placeholder="Value"') + ' value="' + esc(r.v) + '">') +
+        '<button data-del="' + i + '" aria-label="Remove this rule">×</button></div>' +
+        (kind === 'choice' && !ruleBare(r) ? '<div class="fc">' + ruleChoices(f).map(function (c) { var on = r.v.indexOf(c[0]) >= 0; return '<button data-i="' + i + '" data-c="' + esc(c[0]) + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    }).join('') + '<div class="ff"><button data-add="1">+ Add rule</button><button data-clear="1">Clear all</button><span class="spacer"></span><button class="primary" data-done="1">Done</button></div>';
+  };
+  paint();
+  m.addEventListener('change', function (e) {
+    var t = e.target, r = S.rules.list[+t.dataset.i]; if (!r || t.classList.contains('fv')) return;
+    var cls = t.classList[0], i = t.dataset.i;
+    if (cls === 'fj') S.rules.any = t.value === 'or';
+    else if (cls === 'fk') S.rules.list[+i] = newRule(t.value);
+    else { var was = r.op, days = function (o) { return o === 'last' || o === 'next'; }; r.op = t.value; if (days(was) !== days(r.op) && !Array.isArray(r.v)) r.v = ''; }
+    paint(); render(); var again = m.querySelector('.' + cls + '[data-i="' + i + '"]'); if (again) again.focus();
+  });
+  m.addEventListener('input', function (e) { if (e.target.classList.contains('fv')) { S.rules.list[+e.target.dataset.i].v = e.target.value; render(); } });
+  m.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; var x = b.dataset;
+    if (x.done) { closeMenu(); return; }
+    if (x.clear) { clearRules(); closeMenu(); render(); return; }
+    if (x.add) S.rules.list.push(newRule(D().gk));
+    else if (x.del) { S.rules.list.splice(+x.del, 1); if (!S.rules.list.length) { closeMenu(); render(); return; } }
+    else if ('c' in x) { var v = S.rules.list[+x.i].v, at = v.indexOf(x.c); if (at < 0) v.push(x.c); else v.splice(at, 1); }
+    paint(); render();
+    if ('c' in x) { var same = Array.prototype.filter.call(m.querySelectorAll('.fc button'), function (q) { return q.dataset.i === x.i && q.dataset.c === x.c; })[0]; if (same) same.focus(); }
   });
 }
 
@@ -564,7 +662,9 @@ function render() {
   $('summary').innerHTML = D().groups().map(function (s) {
     var n = list.filter(function (l) { return l[D().gk] === s.name; }).length;
     return '<span class="pill"><span class="dot" style="background:' + esc(s.color) + '"></span>' + esc(s.name) + ' <b>' + n + '</b></span>';
-  }).join('') + '<span class="pill">Total <b>' + list.length + '</b></span>' + (S.only ? '<button class="pill" id="onlyX" title="Remove this filter">' + esc(S.only.label) + ' ✕</button>' : '');
+  }).join('') + '<span class="pill">Total <b>' + list.length + '</b></span>' + (S.only ? '<button class="pill" id="onlyX" title="Remove this filter">' + esc(S.only.label) + ' ✕</button>' : '') +
+    S.rules.list.map(function (r, i) { return ruleReady(r) ? '<button class="pill" data-rule="' + i + '" title="Remove this filter">' + esc(ruleText(r)) + ' ✕</button>' : ''; }).filter(String).join(S.rules.any ? '<span class="muted" style="font-size:12px">or</span>' : '');
+  var live = S.rules.list.filter(ruleReady).length; $('btnRules').textContent = live ? 'Filter (' + live + ')' : 'Filter'; $('btnRules').classList.toggle('on', !!live);
   if ($('onlyX')) $('onlyX').onclick = function () { S.only = null; render(); };
   $('summary').style.display = isDash() ? 'none' : '';
   $('dash').style.display = S.page === 'dash' ? 'block' : 'none';
@@ -573,7 +673,7 @@ function render() {
   $('board').style.display = !isDash() && S.view === 'board' ? 'flex' : 'none';
   $('table').style.display = !isDash() && S.view === 'table' ? 'block' : 'none';
   $('btnCols').style.display = !isDash() && S.view === 'table' ? '' : 'none';
-  $('viewSeg').style.display = $('btnViews').style.display = $('fDue').style.display = isDash() ? 'none' : '';
+  $('viewSeg').style.display = $('btnViews').style.display = $('btnRules').style.display = $('fDue').style.display = isDash() ? 'none' : '';
   $('pageName').textContent = { crm: 'CRM', dash: 'Leads dashboard', email: 'Email dashboard', calls: 'Cold calling dashboard', web: 'Website & SEO dashboard', social: 'Social media dashboard', tasks: 'Tasks' }[S.page]; $('btnNew').textContent = '+ New ' + D().one;
   if (isOut()) renderOut(); else if (S.page === 'dash') renderDash(list); else if (S.view === 'board') renderBoard(list); else renderTable(list);
   renderBulk(); renderSide();
@@ -902,7 +1002,7 @@ function colMenu() {
   };
 }
 function viewMenu() {
-  var m = menu($('btnViews'), '<b>Saved filters</b>' + ((P.views || []).map(function (v, i) { return '<div class="mr"><label data-v="' + i + '" tabindex="0">' + esc(v.name) + '</label><button data-del="' + i + '" aria-label="Delete">×</button></div>'; }).join('') || '<div class="muted" style="font-size:12px;margin:4px 0">None yet. Set the search, owner and follow-up filters, then save them here.</div>') +
+  var m = menu($('btnViews'), '<b>Saved filters</b>' + ((P.views || []).map(function (v, i) { return '<div class="mr"><label data-v="' + i + '" tabindex="0">' + esc(v.name) + '</label><button data-del="' + i + '" aria-label="Delete">×</button></div>'; }).join('') || '<div class="muted" style="font-size:12px;margin:4px 0">None yet. Set the search, owner, follow-up or custom filter, then save them here.</div>') +
     '<div class="mr" style="margin-top:6px"><input id="vName" placeholder="Name" maxlength="40" style="flex:1"><button id="vSave">Save current</button></div>');
   m.onclick = function (e) {
     var l = e.target.closest('[data-v]'), d = e.target.closest('[data-del]');
@@ -910,7 +1010,7 @@ function viewMenu() {
     else if (d) { P.views.splice(+d.dataset.del, 1); savePrefs(); viewMenu(); }
     else if (e.target.id === 'vSave') {
       var n = $('vName').value.trim(); if (!n) { $('vName').focus(); return; }
-      P.views = (P.views || []).filter(function (x) { return x.name !== n; }).concat({ name: n, q: $('q').value, owner: $('fOwner').value, due: $('fDue').value, page: S.page, view: S.view, sort: S.sort });
+      P.views = (P.views || []).filter(function (x) { return x.name !== n; }).concat({ name: n, q: $('q').value, owner: $('fOwner').value, due: $('fDue').value, rules: { any: S.rules.any, list: JSON.parse(JSON.stringify(S.rules.list.filter(ruleReady))) }, page: S.page, view: S.view, sort: S.sort });
       savePrefs(); viewMenu(); toast('Filter saved');
     }
   };
@@ -1177,11 +1277,11 @@ function renderSide() {
 /** Opens a page from the menu. Filters belong to the page they were set on, so they are cleared. */
 function setPage(p) {
   if (p !== S.page) { S.sel = {}; S.cell = null; S.sort = { key: 'created_at', dir: -1 }; }
-  S.page = p; S.only = null; $('q').value = ''; $('fOwner').value = ''; $('fDue').value = '';
+  S.page = p; S.only = null; clearRules(); $('q').value = ''; $('fOwner').value = ''; $('fDue').value = '';
   closeMenu(); closePick(); paintDue(); render(); scrollTo(0, 0);
   if (isOut()) loadOut();
 }
-function openSaved(v) { setPage(v.page || 'crm'); $('q').value = v.q; $('fOwner').value = v.owner; $('fDue').value = v.due; if (v.sort) S.sort = v.sort; setView(v.view === 'table' ? 'table' : 'board'); }
+function openSaved(v) { setPage(v.page || 'crm'); $('q').value = v.q; $('fOwner').value = v.owner; $('fDue').value = v.due; if (v.rules) S.rules = JSON.parse(JSON.stringify(v.rules)); if (v.sort) S.sort = v.sort; setView(v.view === 'table' ? 'table' : 'board'); }
 $('sNav').onclick = function (e) {
   var b = e.target.closest('.si'); if (!b) return;
   if (!P.pinned || innerWidth <= 900) S.side = false;
@@ -1551,7 +1651,8 @@ function setView(v) { S.view = v; $('vBoard').classList.toggle('on', v === 'boar
 $('vBoard').onclick = function () { setView('board'); };
 $('vTable').onclick = function () { setView('table'); };
 $('q').oninput = render; $('fOwner').onchange = render; $('fDue').onchange = render;
-$('btnUndo').onclick = undo; $('btnCols').onclick = colMenu; $('btnViews').onclick = viewMenu;
+$('btnUndo').onclick = undo; $('btnCols').onclick = colMenu; $('btnViews').onclick = viewMenu; $('btnRules').onclick = rulesMenu;
+$('summary').addEventListener('click', function (e) { var b = e.target.closest('[data-rule]'); if (b) { S.rules.list.splice(+b.dataset.rule, 1); closeMenu(); render(); } });
 $('btnNew').onclick = openNew;
 $('btnRefresh').onclick = function () { load(); if (isOut()) loadOut(); };
 $('btnLogout').onclick = function () {
