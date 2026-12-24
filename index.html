@@ -574,7 +574,7 @@ function render() {
   $('table').style.display = !isDash() && S.view === 'table' ? 'block' : 'none';
   $('btnCols').style.display = !isDash() && S.view === 'table' ? '' : 'none';
   $('viewSeg').style.display = $('btnViews').style.display = $('fDue').style.display = isDash() ? 'none' : '';
-  $('pageName').textContent = { crm: 'CRM', dash: 'Leads dashboard', email: 'Email dashboard', calls: 'Cold calling dashboard', web: 'Website & SEO dashboard', tasks: 'Tasks' }[S.page]; $('btnNew').textContent = '+ New ' + D().one;
+  $('pageName').textContent = { crm: 'CRM', dash: 'Leads dashboard', email: 'Email dashboard', calls: 'Cold calling dashboard', web: 'Website & SEO dashboard', social: 'Social media dashboard', tasks: 'Tasks' }[S.page]; $('btnNew').textContent = '+ New ' + D().one;
   if (isOut()) renderOut(); else if (S.page === 'dash') renderDash(list); else if (S.view === 'board') renderBoard(list); else renderTable(list);
   renderBulk(); renderSide();
 }
@@ -1160,6 +1160,7 @@ var ICON = {
   email: '<rect x="2" y="4" width="14" height="10.5" rx="1.5"/><path d="M2.5 5l6.5 5 6.5-5"/>',
   calls: '<path d="M4 2.5h2.5l1.3 3.4-1.7 1.2a8 8 0 0 0 4.8 4.8l1.2-1.7 3.4 1.3V14a1.5 1.5 0 0 1-1.6 1.5A12.5 12.5 0 0 1 2.5 4.1 1.5 1.5 0 0 1 4 2.5z"/>',
   web: '<circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c2.2 2 3 4.200 3 6.500s-.8 4.500-3 6.500c-2.200-2-3-4.200-3-6.500s.8-4.500 3-6.500z"/>',
+  social: '<circle cx="4.5" cy="9" r="2.2"/><circle cx="13" cy="4.2" r="2.2"/><circle cx="13" cy="13.8" r="2.2"/><path d="M6.5 8l4.500-2.700M6.500 10l4.500 2.700"/>',
   settings: '<circle cx="9" cy="9" r="2.4"/><path d="M9 2.5v2M9 13.5v2M2.5 9h2M13.5 9h2M4.4 4.4l1.4 1.4M12.2 12.2l1.4 1.4M13.6 4.4l-1.4 1.4M5.8 12.2l-1.4 1.4"/>',
   out: '<path d="M7 3H3.5v12H7M11 5.5L14.5 9 11 12.5M14.5 9H7"/>'
 };
@@ -1170,7 +1171,7 @@ function renderSide() {
   $('side').classList.toggle('on', pin ? innerWidth > 900 || !!S.side : !!S.side);
   $('sPin').textContent = pin ? 'Unpin' : 'Pin'; $('sPin').title = pin ? 'Let the menu close by itself' : 'Keep the menu open';
   var it = function (a, label) { return '<button class="si' + (S.page === a ? ' on' : '') + '" data-a="' + a + '"' + (S.page === a ? ' aria-current="page"' : '') + '><svg class="ic" viewBox="0 0 18 18" aria-hidden="true">' + ICON[a] + '</svg><span>' + label + '</span></button>'; };
-  $('sNav').innerHTML = it('crm', 'CRM') + it('tasks', 'Tasks') + '<div class="st" style="margin-top:10px">Dashboards</div>' + it('dash', 'Leads') + it('email', 'Email') + it('calls', 'Cold calling') + it('web', 'Website &amp; SEO') +
+  $('sNav').innerHTML = it('crm', 'CRM') + it('tasks', 'Tasks') + '<div class="st" style="margin-top:10px">Dashboards</div>' + it('dash', 'Leads') + it('email', 'Email') + it('calls', 'Cold calling') + it('web', 'Website &amp; SEO') + it('social', 'Social media') +
     '<div class="ft"><div class="st">' + esc(S.me.name + (S.me.role === 'admin' ? ' (admin)' : '')) + '</div>' + (S.me.role === 'admin' ? it('settings', 'Settings') : '') + it('out', 'Sign out') + '</div>';
 }
 /** Opens a page from the menu. Filters belong to the page they were set on, so they are cleared. */
@@ -1266,7 +1267,7 @@ $('dash').addEventListener('click', function (e) {
  * Live Stats sends totals to the hub; these pages only show them. Rates and grades follow the Live Stats dashboard and the caller app.
  */
 var OUTC = 'upx-crm-outreach', OD = null, OE = {};
-function isOut() { return S.page === 'email' || S.page === 'calls' || S.page === 'web'; }
+function isOut() { return S.page === 'email' || S.page === 'calls' || S.page === 'web' || S.page === 'social'; }
 function isDash() { return S.page === 'dash' || isOut(); }
 function outData(k) {
   if (!OD) { OD = store.get(OUTC) || {}; if (OD.tag !== S.key.slice(-6)) OD = { tag: S.key.slice(-6) }; }
@@ -1328,7 +1329,7 @@ function renderOut() {
   }
   if (el.contains(document.activeElement) && document.activeElement.tagName === 'SELECT' && el.dataset.v === k + o.v && !renderOut.go) return; // do not close a list someone is choosing from
   renderOut.go = false; el.dataset.v = k + o.v;
-  el.innerHTML = (e && e !== 'busy' ? '<div class="muted" style="margin-bottom:8px">Showing the last numbers received. ' + esc(e) + '</div>' : '') + (k === 'email' ? emailHtml(o.data) : k === 'web' ? webHtml(o.data, o.v) : callsHtml(o.data, o.v));
+  el.innerHTML = (e && e !== 'busy' ? '<div class="muted" style="margin-bottom:8px">Showing the last numbers received. ' + esc(e) + '</div>' : '') + (k === 'email' ? emailHtml(o.data) : k === 'web' ? webHtml(o.data, o.v) : k === 'social' ? socialHtml(o.data, o.v) : callsHtml(o.data, o.v));
 }
 function emailHtml(d) {
   var f = P.oe || {}, by = DIM[f.by] ? f.by : 'country', nm = function (i) { return i < 0 ? '' : d.names[i]; };
@@ -1403,8 +1404,34 @@ function webHtml(d, v) {
     panel('Pages in Google', tbl(['Page', 'Clicks', 'Shown', 'Position'], d.pages[n].map(function (r) { return [short(r[0]), nf(r[1]), nf(r[2]), r[3].toFixed(1)]; }), 'None in this period.')) + '</div>' +
     '<p class="muted" style="font-size:12px">Forms sent leaves out job pages, preview pages and the staging site. Stayed means longer than 10 seconds, two pages or a form. Position 1 is the top of Google.</p>';
 }
+/** Only YouTube is read automatically. The others are listed so the team sees what is still missing. */
+var SOC = [['youtube', 'YouTube', 'https://www.youtube.com/@upscalix'], ['instagram', 'Instagram', 'https://www.instagram.com/upscalix_official'], ['facebook', 'Facebook', 'https://www.facebook.com/upscalixofficial'], ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/upscalix-com-au']];
+var SOC_SRC = ['Social', 'LinkedIn'];
+function socialHtml(d, v) {
+  var f = P.os || {}, n = { 28: 28, 90: 90, 365: 365 }[f.per] || 28, by = ['new', 'views', 'likes'].indexOf(f.by) >= 0 ? f.by : 'new', from = dayAdd(d.end, 1 - n), y = d.channels.youtube;
+  var link = function (u, t) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>'; };
+  var H = d.history.filter(function (r) { return r[1] === 'youtube'; });
+  // Compared with the last reading before the period; while we have not measured that long, with the first one.
+  var old = H.filter(function (r) { return r[0] < from; }).pop() || H[0], days = old ? Math.round((Date.parse(d.end) - Date.parse(old[0])) / 864e5) : 0;
+  var diff = function (now, i) { return !days || now == null || old[i] == null ? 'Growth shows from the second day' : (now >= old[i] ? '+' : '−') + nf(Math.abs(now - old[i])) + ' since ' + dm(old[0]); };
+  var wk = {}, seen; H.forEach(function (r) { wk[monday(r[0])] = r; });
+  var ws = Object.keys(wk).sort(), subs = ws.slice(-12).map(function (w) { return [dm(w), wk[w][2] || 0]; }), gain = [];
+  ws.forEach(function (w) { if (seen) gain.push([dm(w), Math.max(0, wk[w][3] - seen[3])]); seen = wk[w]; });
+  var len = function (s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+  var V = y.items.slice().sort(by === 'new' ? function (a, b) { return a[2] < b[2] ? 1 : -1; } : function (a, b) { var i = by === 'views' ? 4 : 5; return b[i] - a[i] || b[4] - a[4]; });
+  var made = y.items.filter(function (x) { return x[2] >= from; }), last = y.items.map(function (x) { return x[2]; }).sort().pop();
+  var crm = S.leads.filter(function (l) { return SOC_SRC.indexOf(l.source) >= 0 && String(l.created_at).slice(0, 10) >= from; });
+  var wait = '<div class="none">Not enough days measured yet. The first week-to-week number comes after the next Monday.</div>';
+  return '<div class="dbar"><h2>Social media</h2><span class="muted" style="font-size:12px">From YouTube, read ' + esc(fmtTs(v.split('#')[0])) + ' WIB</span>' + pick('oPer', 'Period', [['28', 'Last 28 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']], String(n)) + '</div>' +
+    '<div class="kp">' + tile('YouTube subscribers', y.followers == null ? '–' : nf(y.followers), y.followers == null ? 'Hidden by the channel' : diff(y.followers, 2)) + tile('YouTube views, all time', nf(y.views), diff(y.views, 3)) +
+    tile('Videos published', nf(made.length), 'In this period. ' + (last ? 'Latest: ' + dm(last) + ' ' + last.slice(0, 4) : 'None yet')) + tile('Leads in the CRM', nf(crm.length), 'Source ' + SOC_SRC.join(' or ') + ', in this period') + '</div>' +
+    '<div class="dg">' + panel('Subscribers, end of each week', subs.length ? vbars(subs, 'subscribers') : wait) + panel('New views per week', gain.length ? vbars(gain.slice(-12), 'views') : wait) +
+    panel('Channels', '<table class="dt"><thead><tr><th>Channel</th><th>Followers</th><th>Posts</th><th>Views</th><th>Numbers</th></tr></thead><tbody>' + SOC.map(function (c) { var x = d.channels[c[0]]; return '<tr><td>' + link(c[2], c[1]) + '</td><td>' + (x && x.followers != null ? nf(x.followers) : '–') + '</td><td>' + (x ? nf(x.posts) : '–') + '</td><td>' + (x ? nf(x.views) : '–') + '</td><td>' + (x ? 'Automatic' : '<span class="muted">Not connected yet</span>') + '</td></tr>'; }).join('') + '</tbody></table>', true) +
+    panel('YouTube videos, numbers since publishing', V.length ? '<table class="dt cut"><thead><tr><th>Video</th><th>Published</th><th>Length</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead><tbody>' + V.map(function (x) { return '<tr><td title="' + esc(x[1]) + '">' + link('https://www.youtube.com/watch?v=' + encodeURIComponent(x[0]), x[1]) + '</td><td>' + dm(x[2]) + ' ' + x[2].slice(0, 4) + '</td><td>' + len(x[3]) + '</td><td>' + nf(x[4]) + '</td><td>' + nf(x[5]) + '</td><td>' + nf(x[6]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="none">No public videos.</div>', true, pick('oBy', 'Sort by', [['new', 'Newest first'], ['views', 'Most views'], ['likes', 'Most likes']], by)) + '</div>' +
+    '<p class="muted" style="font-size:12px">Public numbers only. Watch time and where viewers come from need permission from the owner of the YouTube channel.</p>';
+}
 $('out').addEventListener('change', function (e) {
-  var k = { oPer: 'per', oCo: 'co', oBy: 'by', oSg: 'sg' }[e.target.id], w = { email: 'oe', calls: 'oc', web: 'ow' }[S.page], id = e.target.id; if (!k) return;
+  var k = { oPer: 'per', oCo: 'co', oBy: 'by', oSg: 'sg' }[e.target.id], w = { email: 'oe', calls: 'oc', web: 'ow', social: 'os' }[S.page], id = e.target.id; if (!k) return;
   P[w] = P[w] || {}; P[w][k] = e.target.value; savePrefs(); renderOut.go = true; render(); if ($(id)) $(id).focus();
 });
 
